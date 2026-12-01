@@ -223,7 +223,7 @@ jobs:
         with:
           scan-type: image
           scan-ref: .
-          version: v0.76.2
+          version: v0.77.0
           format: sarif
           output: trivy-image-results.sarif
           severity: HIGH,CRITICAL
