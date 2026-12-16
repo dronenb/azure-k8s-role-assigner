@@ -24,7 +24,7 @@ kos:
     # Must match .ko.yaml. GoReleaser does not read .ko.yaml, so without this
     # the release image silently falls back to ko's default base image
     # (cgr.dev/chainguard/static) while the OCI label below claims hi/static.
-    base_image: registry.access.redhat.com/hi/static@sha256:695d6cfa709e0ffd52d0917a984f5196bef0c08014b514b564b5620174668194
+    base_image: registry.access.redhat.com/hi/static@sha256:a40de62106cb9a119a7877dd1ebfa91ba7a3e6f1b300ee6cb299eaa48e348d3d
     repositories:
       - ghcr.io/dronenb/azure-k8s-role-assigner
     platforms:
