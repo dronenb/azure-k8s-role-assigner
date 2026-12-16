@@ -5,7 +5,7 @@
 - [Go](https://go.dev/dl/) (version in `go.mod`)
 - [Task](https://taskfile.dev/) (v3+)
 - [prek](https://github.com/j178/prek) (v0.6.1+)
-- [ko](https://ko.build/) (v0.19.1)
+- [ko](https://ko.build/) (v0.19.2)
 - [Helm](https://helm.sh/) (v4.3.3)
 - [git-cliff](https://git-cliff.org/) (v2.14.2)
 - [OpenTofu](https://opentofu.org/) (>= 1.6.0)

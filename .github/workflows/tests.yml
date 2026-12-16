@@ -186,7 +186,7 @@ jobs:
       - name: Install ko
         # Check latest: gh api repos/ko-build/ko/releases/latest --jq .tag_name
         run: |
-          curl -sSfL https://github.com/ko-build/ko/releases/download/v0.19.1/ko_0.19.1_Linux_x86_64.tar.gz | tar xzf - -C /usr/local/bin ko
+          curl -sSfL https://github.com/ko-build/ko/releases/download/v0.19.2/ko_0.19.2_Linux_x86_64.tar.gz | tar xzf - -C /usr/local/bin ko
 
       - name: Build image
         run: task build-image IMG_TARBALL=image.tar
@@ -304,7 +304,7 @@ jobs:
       - name: Install ko
         # Check latest: gh api repos/ko-build/ko/releases/latest --jq .tag_name
         run: |
-          curl -sSfL https://github.com/ko-build/ko/releases/download/v0.19.1/ko_0.19.1_Linux_x86_64.tar.gz | tar xzf - -C /usr/local/bin ko
+          curl -sSfL https://github.com/ko-build/ko/releases/download/v0.19.2/ko_0.19.2_Linux_x86_64.tar.gz | tar xzf - -C /usr/local/bin ko
 
       - name: Install kind
         # Check latest: gh api repos/kubernetes-sigs/kind/releases/latest --jq .tag_name
