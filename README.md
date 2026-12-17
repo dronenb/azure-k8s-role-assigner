@@ -256,9 +256,10 @@ The controller supports the following environment variables, normally set by the
 - **`AZURE_FEDERATED_TOKEN_FILE`** (optional): Path to federated token file for Workload Identity
 - **`AZURE_TOKEN_CREDENTIALS`** (recommended for production): Set to `prod` to disable Azure CLI, Azure Dev CLI, and Azure PowerShell authentication methods
 - **`ARGOCD_ENABLED`** (optional): Set to `true` to enable Argo CD group reconciliation
-- **`ARGOCD_INSTANCES`** (optional): JSON array of Argo CD instances. Each instance identifies an `ArgoCD` custom resource and Azure assignment target.
-- **`ARGOCD_RESOURCE_NAMESPACE`** (optional): Namespace containing the single ArgoCD resource when `ARGOCD_INSTANCES` is unset (default: `argocd`)
-- **`ARGOCD_RESOURCE_NAME`** (optional): Single ArgoCD resource name when `ARGOCD_INSTANCES` is unset. When set, the controller only reconciles while that resource exists.
+- **`ARGOCD_INSTANCES_FILE`** (optional): Path to a mounted YAML (or JSON) file describing Argo CD instances. Takes precedence over `ARGOCD_INSTANCES`. Preferred over the JSON env var below — see [Argo CD Reconciliation](#argo-cd-reconciliation).
+- **`ARGOCD_INSTANCES`** (optional, deprecated): JSON array of Argo CD instances. Each instance identifies an `ArgoCD` custom resource and Azure assignment target. Prefer `ARGOCD_INSTANCES_FILE`; kept for backwards compatibility.
+- **`ARGOCD_RESOURCE_NAMESPACE`** (optional): Namespace containing the single ArgoCD resource when neither `ARGOCD_INSTANCES_FILE` nor `ARGOCD_INSTANCES` is set (default: `argocd`)
+- **`ARGOCD_RESOURCE_NAME`** (optional): Single ArgoCD resource name when neither `ARGOCD_INSTANCES_FILE` nor `ARGOCD_INSTANCES` is set. When set, the controller only reconciles while that resource exists.
 - **`ARGOCD_RBAC_CONFIGMAP_NAME`** (optional): Argo CD RBAC ConfigMap name (default: `argocd-rbac-cm`)
 - **`ARGOCD_APPPROJECTS_ENABLED`** (optional): Set to `false` to disable AppProject discovery (default: enabled when Argo CD reconciliation is enabled)
 - **`ARGOCD_AZURE_SERVICE_PRINCIPALS`** (required when Argo CD reconciliation is enabled): Comma-separated list of Argo CD service principal Object IDs
@@ -313,6 +314,37 @@ argocd:
         servicePrincipals: <TENANT_A_ARGOCD_SP_OBJECT_ID>
         appRoleId: <TENANT_A_ARGOCD_APP_ROLE_ID>
 ```
+
+The `instances` field above is rendered by the Helm chart as a single escaped-JSON `ARGOCD_INSTANCES` env var, which is hard to author, diff, and review, especially when every instance repeats the same `azure` and `rbacConfigMap` settings. Prefer `argocd.config`, which the chart instead renders as a mounted YAML file (`ARGOCD_INSTANCES_FILE`, backed by a `ConfigMap`). It supports a `defaults` block applied to every entry in `instances`, so the common case of several instances sharing one Azure target collapses to a list of namespaces:
+
+```yaml
+argocd:
+  enabled: true
+  config:
+    defaults:
+      resource:
+        name: argocd
+      rbacConfigMap:
+        name: argocd-rbac-cm
+      appProjects:
+        enabled: true
+      azure:
+        servicePrincipals: <ARGOCD_SP_OBJECT_ID>
+        appRoleId: <ARGOCD_APP_ROLE_ID>
+    instances:
+      - resource:
+          namespace: argocd-platform
+      - resource:
+          namespace: argocd-tenant-a
+      - name: tenant-b
+        resource:
+          namespace: argocd-tenant-b
+        azure:
+          servicePrincipals: <TENANT_B_ARGOCD_SP_OBJECT_ID>
+          appRoleId: <TENANT_B_ARGOCD_APP_ROLE_ID>
+```
+
+Each entry in `instances` only needs to set the fields that differ from `defaults`; any field it does set (including `name`) overrides the default. `argocd.config` takes precedence over `argocd.instances` and the discrete `argocd.resource` / `argocd.rbacConfigMap` / `argocd.appProjects` / `argocd.azure` fields when set. Outside Helm, point the controller at an equivalent file directly with `ARGOCD_INSTANCES_FILE=/path/to/config.yaml`; the file accepts either the `defaults`/`instances` shape above or a plain YAML/JSON array matching the legacy `ARGOCD_INSTANCES` schema.
 
 For example, if the Operator manages two Argo CD instances and one of them allows `Application` resources in team namespaces, the important alignment is:
 

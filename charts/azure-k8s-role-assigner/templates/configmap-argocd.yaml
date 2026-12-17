@@ -1,0 +1,16 @@
+{{- if and .Values.argocd.enabled .Values.argocd.config.instances }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "azure-k8s-role-assigner.fullname" . }}-argocd-config
+  namespace: {{ include "azure-k8s-role-assigner.namespace" . }}
+  labels:
+    {{- include "azure-k8s-role-assigner.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- $config := dict "instances" .Values.argocd.config.instances }}
+    {{- if .Values.argocd.config.defaults }}
+    {{- $config = merge $config (dict "defaults" .Values.argocd.config.defaults) }}
+    {{- end }}
+    {{- toYaml $config | nindent 4 }}
+{{- end }}

@@ -48,8 +48,21 @@ azure:
 
 argocd:
   enabled: false
-  # Prefer instances for multiple Argo CD installations. Instances that share
-  # the same Azure target are reconciled as one union of source namespaces.
+  # Preferred: a structured config rendered into a ConfigMap and mounted as a
+  # YAML file (ARGOCD_INSTANCES_FILE). "defaults" is applied to every entry in
+  # "instances" unless an instance overrides a field, so instances that share
+  # the same Azure target and RBAC ConfigMap name collapse to just a list of
+  # namespaces. Takes precedence over `instances` and the discrete fields
+  # below when set.
+  config:
+    defaults: {}
+    # - resource:
+    #     namespace: openshift-ford-gitops
+    instances: []
+  # Deprecated: equivalent to `config`, but rendered as a single escaped-JSON
+  # ARGOCD_INSTANCES env var instead of a mounted file. Kept for backwards
+  # compatibility; prefer `config` for new installs. Instances that share the
+  # same Azure target are reconciled as one union of source namespaces.
   instances: []
   resource:
     namespace: argocd

@@ -21,6 +21,7 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
 	"sigs.k8s.io/controller-runtime/pkg/log/zap"
+	sigsyaml "sigs.k8s.io/yaml"
 
 	"github.com/dronenb/azure-k8s-role-assigner/internal/azure"
 	"github.com/dronenb/azure-k8s-role-assigner/internal/controller"
@@ -191,7 +192,15 @@ type argoCDTargetConfig struct {
 	Sources           []controller.ArgoCDSource
 }
 
+// argoCDInstancesFromEnv resolves the Argo CD instance configuration from, in
+// order of precedence: a mounted YAML/JSON config file (ARGOCD_INSTANCES_FILE),
+// a JSON blob (ARGOCD_INSTANCES, kept for backwards compatibility), or the
+// discrete single-instance env vars.
 func argoCDInstancesFromEnv() ([]argoCDInstanceConfig, error) {
+	if filePath := strings.TrimSpace(os.Getenv("ARGOCD_INSTANCES_FILE")); filePath != "" {
+		return argoCDInstancesFromFile(filePath)
+	}
+
 	instancesJSON := strings.TrimSpace(os.Getenv("ARGOCD_INSTANCES"))
 	if instancesJSON == "" {
 		return []argoCDInstanceConfig{{
@@ -215,8 +224,58 @@ func argoCDInstancesFromEnv() ([]argoCDInstanceConfig, error) {
 	if err := json.Unmarshal([]byte(instancesJSON), &instances); err != nil {
 		return nil, fmt.Errorf("failed to parse ARGOCD_INSTANCES JSON: %w", err)
 	}
+	return finalizeArgoCDInstances(instances, "ARGOCD_INSTANCES")
+}
+
+// argoCDInstancesFromFile loads Argo CD instance configuration from a
+// mounted YAML (or JSON, which is valid YAML) file, typically populated from
+// a ConfigMap by the Helm chart. The file supports two shapes:
+//
+//  1. A plain array of instances, identical to the legacy ARGOCD_INSTANCES
+//     JSON blob, just easier to author as YAML.
+//  2. An object with "defaults" and "instances" keys, where "defaults" is an
+//     instance applied to every entry in "instances" unless an entry
+//     overrides a field. This collapses the common case of many instances
+//     sharing the same Azure target down to a list of namespaces.
+func argoCDInstancesFromFile(path string) ([]argoCDInstanceConfig, error) {
+	raw, err := os.ReadFile(path) //nolint:gosec // path is operator-provided controller configuration, not user input.
+	if err != nil {
+		return nil, fmt.Errorf("failed to read Argo CD config file %q: %w", path, err)
+	}
+
+	jsonBytes, err := sigsyaml.YAMLToJSON(raw)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse Argo CD config file %q: %w", path, err)
+	}
+
+	trimmed := strings.TrimSpace(string(jsonBytes))
+	if strings.HasPrefix(trimmed, "[") {
+		var instances []argoCDInstanceConfig
+		if err := json.Unmarshal(jsonBytes, &instances); err != nil {
+			return nil, fmt.Errorf("failed to parse Argo CD config file %q: %w", path, err)
+		}
+		return finalizeArgoCDInstances(instances, fmt.Sprintf("file %q", path))
+	}
+
+	var file argoCDFileConfig
+	if err := json.Unmarshal(jsonBytes, &file); err != nil {
+		return nil, fmt.Errorf("failed to parse Argo CD config file %q: %w", path, err)
+	}
+
+	instances := make([]argoCDInstanceConfig, 0, len(file.Instances))
+	for _, override := range file.Instances {
+		instance := file.Defaults
+		override.applyTo(&instance)
+		instances = append(instances, instance)
+	}
+	return finalizeArgoCDInstances(instances, fmt.Sprintf("file %q", path))
+}
+
+// finalizeArgoCDInstances assigns default names, checks for duplicates, and
+// fills in remaining defaults shared by every config source.
+func finalizeArgoCDInstances(instances []argoCDInstanceConfig, source string) ([]argoCDInstanceConfig, error) {
 	if len(instances) == 0 {
-		return nil, fmt.Errorf("ARGOCD_INSTANCES must contain at least one instance")
+		return nil, fmt.Errorf("%s must contain at least one instance", source)
 	}
 
 	seenNames := map[string]struct{}{}
@@ -242,6 +301,53 @@ func argoCDInstancesFromEnv() ([]argoCDInstanceConfig, error) {
 	}
 
 	return instances, nil
+}
+
+// argoCDFileConfig is the "defaults + instances" shape of the Argo CD config
+// file, letting instances that share the same Azure target and RBAC
+// ConfigMap name collapse down to just the fields that differ.
+type argoCDFileConfig struct {
+	Defaults  argoCDInstanceConfig     `json:"defaults"`
+	Instances []argoCDInstanceOverride `json:"instances"`
+}
+
+// argoCDInstanceOverride mirrors argoCDInstanceConfig but with every field
+// optional, so that an instance entry only needs to set what differs from
+// the shared defaults.
+type argoCDInstanceOverride struct {
+	Name          string                     `json:"name"`
+	Resource      argoCDResourceOverride     `json:"resource"`
+	RBACConfigMap *argoCDRBACConfigMapConfig `json:"rbacConfigMap"`
+	AppProjects   *argoCDAppProjectsConfig   `json:"appProjects"`
+	Azure         *argoCDAzureConfig         `json:"azure"`
+}
+
+type argoCDResourceOverride struct {
+	Namespace string  `json:"namespace"`
+	Name      *string `json:"name"`
+}
+
+// applyTo overlays the override onto a copy of the shared defaults.
+func (o argoCDInstanceOverride) applyTo(instance *argoCDInstanceConfig) {
+	if o.Name != "" {
+		instance.Name = o.Name
+	}
+	if o.Resource.Namespace != "" {
+		instance.Resource.Namespace = o.Resource.Namespace
+	}
+	if o.Resource.Name != nil {
+		instance.Resource.Name = *o.Resource.Name
+	}
+	if o.RBACConfigMap != nil {
+		instance.RBACConfigMap = *o.RBACConfigMap
+	}
+	if o.AppProjects != nil {
+		instance.AppProjects = *o.AppProjects
+		instance.AppProjectsSet = true
+	}
+	if o.Azure != nil {
+		instance.Azure = *o.Azure
+	}
 }
 
 func (c *argoCDInstanceConfig) UnmarshalJSON(data []byte) error {

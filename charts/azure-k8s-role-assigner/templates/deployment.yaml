@@ -17,6 +17,10 @@ spec:
         {{- with .Values.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
+      {{- if and .Values.argocd.enabled .Values.argocd.config.instances }}
+      annotations:
+        checksum/argocd-config: {{ include (print $.Template.BasePath "/configmap-argocd.yaml") . | sha256sum }}
+      {{- end }}
     spec:
       serviceAccountName: {{ include "azure-k8s-role-assigner.fullname" . }}
       automountServiceAccountToken: true
@@ -52,7 +56,10 @@ spec:
             - name: ARGOCD_ENABLED
               value: {{ .Values.argocd.enabled | quote }}
             {{- if .Values.argocd.enabled }}
-            {{- if .Values.argocd.instances }}
+            {{- if .Values.argocd.config.instances }}
+            - name: ARGOCD_INSTANCES_FILE
+              value: /etc/azure-k8s-role-assigner/argocd/config.yaml
+            {{- else if .Values.argocd.instances }}
             - name: ARGOCD_INSTANCES
               value: {{ .Values.argocd.instances | toJson | quote }}
             {{- else }}
@@ -141,6 +148,11 @@ spec:
             - mountPath: /tmp
               name: tmp
               readOnly: false
+            {{- if and .Values.argocd.enabled .Values.argocd.config.instances }}
+            - mountPath: /etc/azure-k8s-role-assigner/argocd
+              name: argocd-config
+              readOnly: true
+            {{- end }}
             {{- if .Values.azure.federatedTokenFile }}
             - mountPath: /var/run/secrets/azure/tokens
               name: azure-identity-token
@@ -150,6 +162,11 @@ spec:
         - name: tmp
           emptyDir:
             sizeLimit: 100Mi
+        {{- if and .Values.argocd.enabled .Values.argocd.config.instances }}
+        - name: argocd-config
+          configMap:
+            name: {{ include "azure-k8s-role-assigner.fullname" . }}-argocd-config
+        {{- end }}
         {{- if .Values.azure.federatedTokenFile }}
         - name: azure-identity-token
           projected:
