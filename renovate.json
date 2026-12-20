@@ -30,6 +30,34 @@
       "matchDepNames": ["!go", "!toolchain"]
     },
     {
+      "description": "Kubernetes client libraries and controller-runtime must move together because their shared managed-fields types are not compatible across Kubernetes minors.",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": [
+        "k8s.io/api",
+        "k8s.io/apimachinery",
+        "k8s.io/apiextensions-apiserver",
+        "k8s.io/apiserver",
+        "k8s.io/client-go",
+        "k8s.io/kube-openapi",
+        "sigs.k8s.io/controller-runtime"
+      ],
+      "groupName": "kubernetes dependencies",
+      "groupSlug": "kubernetes-dependencies"
+    },
+    {
+      "description": "controller-runtime v0.25.x supports Kubernetes v0.37.x. Hold both sides of the compatibility boundary until a controller-runtime release supports Kubernetes v0.38.x; remove this rule when upgrading them together.",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": [
+        "k8s.io/api",
+        "k8s.io/apimachinery",
+        "k8s.io/apiextensions-apiserver",
+        "k8s.io/apiserver",
+        "k8s.io/client-go",
+        "sigs.k8s.io/controller-runtime"
+      ],
+      "allowedVersions": "/^v0\\.(25|37)\\./"
+    },
+    {
       "description": "k8s.io/kube-openapi uses pseudo-versions, so Renovate cannot tell that newer snapshots switch major versions of shared types. Bumping it independently of k8s.io/* breaks the build: k8s v0.37.x pins structured-merge-diff/v6, while newer kube-openapi snapshots moved to /v7. Move this in lockstep with the k8s.io/* minor, not on its own.",
       "matchManagers": ["gomod"],
       "matchPackageNames": ["k8s.io/kube-openapi"],
